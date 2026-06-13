@@ -4,7 +4,7 @@ import os
 import requests
 import streamlit as st
 from langchain_chroma import Chroma
-from langchain_ollama import OllamaEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 
 from utils.document_processor import ingest_source
 from utils.web_search import generate_search_query
@@ -149,10 +149,7 @@ if query:
             if st.button("Cancel and Stay Local", key="cancel_search"):
                 st.info("Continuing with the local-only response path.")
 
-    embeddings = OllamaEmbeddings(
-        base_url=ollama_url,
-        model="llama3.2:3b",
-    )
+    embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
 
     try:
         vector_store = Chroma(

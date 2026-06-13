@@ -5,7 +5,7 @@ import requests
 from bs4 import BeautifulSoup
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import TextLoader
-from langchain_community.embeddings import OllamaEmbeddings
+from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 
@@ -36,10 +36,7 @@ def ingest_source(source_input: str, is_url: bool) -> str:
     persist_dir = os.path.join("/app", "data", "vector_db")
     os.makedirs(persist_dir, exist_ok=True)
 
-    embeddings = OllamaEmbeddings(
-        base_url="http://rag-ollama-backend:11434",
-        model="gemma4:e4b",
-    )
+    embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
 
     if chunks:
         vector_store = Chroma.from_texts(

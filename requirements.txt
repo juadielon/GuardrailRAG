@@ -2,6 +2,7 @@ streamlit
 langchain-ollama
 langchain-chroma
 langchain-huggingface
+langchain-text-splitters
 torchvision
 chromadb
 beautifulsoup4

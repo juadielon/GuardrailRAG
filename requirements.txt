@@ -3,6 +3,7 @@ langchain-ollama
 langchain-chroma
 langchain-huggingface
 langchain-text-splitters
+sentence-transformers
 torchvision
 chromadb
 beautifulsoup4

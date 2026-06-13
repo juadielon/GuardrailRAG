@@ -1,4 +1,5 @@
 import os
+import time
 
 import requests
 from bs4 import BeautifulSoup
@@ -40,11 +41,23 @@ def ingest_source(source_input: str, is_url: bool) -> str:
         model="gemma4:e4b",
     )
 
-    vector_store = Chroma.from_texts(
-        texts=chunks,
-        embedding=embeddings,
-        persist_directory=persist_dir,
-    )
+    if chunks:
+        vector_store = Chroma.from_texts(
+            texts=[chunks[0]],
+            embedding=embeddings,
+            persist_directory=persist_dir,
+        )
+
+        for start in range(1, len(chunks), 10):
+            batch = chunks[start:start + 10]
+            vector_store.add_texts(batch)
+            time.sleep(0.1)
+    else:
+        vector_store = Chroma(
+            embedding_function=embeddings,
+            persist_directory=persist_dir,
+        )
+
     vector_store.persist()
 
     return f"Successfully ingested {len(chunks)} chunks into the local vector database."

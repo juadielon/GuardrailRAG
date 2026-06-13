@@ -3,6 +3,7 @@ langchain-community
 langchain-ollama
 langchain-chroma
 sentence-transformers
+torchvision
 chromadb
 beautifulsoup4
 requests

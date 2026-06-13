@@ -4,8 +4,26 @@ import os
 import requests
 import streamlit as st
 
+from utils.document_processor import ingest_source
+
 st.set_page_config(page_title="GuardrailRAG Test", layout="centered")
 st.title("GuardrailRAG System Check")
+
+with st.sidebar:
+    st.header("Ingest Data")
+    source_input = st.text_input("Source path or URL", placeholder="Enter a file path or web URL")
+    source_type = st.radio("Source type", ["Local File Path", "Web URL"], horizontal=True)
+    ingest_button = st.button("Ingest Data")
+
+    if ingest_button:
+        if not source_input.strip():
+            st.warning("Please enter a file path or URL before ingesting.")
+        else:
+            try:
+                result = ingest_source(source_input.strip(), is_url=(source_type == "Web URL"))
+                st.success(result)
+            except Exception as exc:
+                st.error(f"Ingestion failed: {exc}")
 
 ollama_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 

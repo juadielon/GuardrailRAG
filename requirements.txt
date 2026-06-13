@@ -1,6 +1,7 @@
 streamlit
 langchain-community
 langchain-ollama
+langchain-chroma
 chromadb
 beautifulsoup4
 requests

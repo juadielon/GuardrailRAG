@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+.venv/
+venv/
+env/
+
+# Environment files
+.env
+.env.*
+
+# Local data
+data/vector_db/
+
+# Docker
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db

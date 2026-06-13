@@ -1,0 +1,6 @@
+streamlit
+langchain-community
+langchain-ollama
+chromadb
+beautifulsoup4
+requests

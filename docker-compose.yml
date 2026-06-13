@@ -1,0 +1,27 @@
+services:
+  rag-ollama-backend:
+    image: ollama/ollama:latest
+    container_name: rag-ollama-backend
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+  rag-frontend-app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: rag-frontend-app
+    environment:
+      OLLAMA_BASE_URL: http://rag-ollama-backend:11434
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./app:/app
+    depends_on:
+      - rag-ollama-backend
+    restart: unless-stopped
+
+volumes:
+  ollama-models:

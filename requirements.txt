@@ -2,7 +2,7 @@ streamlit
 langchain-community
 langchain-ollama
 langchain-chroma
-sentence-transformers
+langchain-huggingface
 torchvision
 chromadb
 beautifulsoup4

@@ -5,7 +5,7 @@ import requests
 from bs4 import BeautifulSoup
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import TextLoader
-from langchain_community.embeddings import HuggingFaceEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 
@@ -54,7 +54,5 @@ def ingest_source(source_input: str, is_url: bool) -> str:
             embedding_function=embeddings,
             persist_directory=persist_dir,
         )
-
-    vector_store.persist()
 
     return f"Successfully ingested {len(chunks)} chunks into the local vector database."

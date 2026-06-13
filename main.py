@@ -4,7 +4,7 @@ import os
 import requests
 import streamlit as st
 from langchain_chroma import Chroma
-from langchain_community.embeddings import OllamaEmbeddings
+from langchain_ollama import OllamaEmbeddings
 
 from utils.document_processor import ingest_source
 from utils.web_search import generate_search_query
@@ -150,7 +150,7 @@ if query:
                 st.info("Continuing with the local-only response path.")
 
     embeddings = OllamaEmbeddings(
-        base_url="http://rag-ollama-backend:11434",
+        base_url=ollama_url,
         model="gemma4:e4b",
     )
 

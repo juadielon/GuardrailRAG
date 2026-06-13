@@ -10,7 +10,7 @@ services:
 
   rag-frontend-app:
     build:
-      context: ./app
+      context: ./
       dockerfile: Dockerfile
     container_name: rag-frontend-app
     environment:
@@ -18,7 +18,7 @@ services:
     ports:
       - "8501:8501"
     volumes:
-      - ./app:/app
+      - ./:/app
     depends_on:
       - rag-ollama-backend
     restart: unless-stopped

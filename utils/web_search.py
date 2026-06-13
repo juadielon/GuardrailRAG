@@ -19,7 +19,7 @@ def generate_search_query(user_prompt: str) -> str:
     response = requests.post(
         f"{ollama_url}/api/generate",
         json={
-            "model": "llama3.2:3b",
+            "model": "llama3.2:1b",
             "prompt": user_prompt,
             "system": system_prompt,
             "stream": False,

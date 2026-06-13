@@ -4,13 +4,23 @@ services:
     container_name: rag-ollama-backend
     ports:
       - "11434:11434"
+    environment:
+      - OLLAMA_NUM_PARALLEL=1
+      - NVIDIA_VISIBLE_DEVICES=all
+      - CUDA_MANAGED_FORCE_DEVICE_ALLOC=1 # Forces explicit unified memory device mapping
+      - LIBCUDA_DEFAULT_NB_PAGES=0        # Disables aggressive VRAM pre-pooling that triggers WSL OOM bugs
     volumes:
       - ollama-models:/root/.ollama
     deploy:
       resources:
         limits:
-          cpus: "1.0"
-          memory: 5G
+          cpus: '4.0'
+          memory: 6G
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     restart: unless-stopped
 
   rag-frontend-app:
@@ -29,7 +39,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1.0"
+          cpus: '2.0'
           memory: 1.5G
     restart: unless-stopped
 

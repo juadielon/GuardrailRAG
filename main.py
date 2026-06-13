@@ -5,6 +5,7 @@ import requests
 import streamlit as st
 from langchain_chroma import Chroma
 from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_ollama import ChatOllama
 
 from utils.document_processor import ingest_source
 from utils.web_search import generate_search_query
@@ -56,11 +57,11 @@ with st.expander("🖥️ System Diagnostics & Model Status", expanded=False):
             status_text = st.empty()
             progress_bar = None
 
-            with st.spinner("Streaming llama3.2:3b model status from Ollama..."):
+            with st.spinner("Streaming llama3.2:1b model status from Ollama..."):
                 session = requests.Session()
                 pull_response = session.post(
                     f"{ollama_url}/api/pull",
-                    json={"name": "llama3.2:3b", "stream": True},
+                    json={"name": "llama3.2:1b", "stream": True},
                     stream=True,
                     timeout=600,
                 )
@@ -86,7 +87,7 @@ with st.expander("🖥️ System Diagnostics & Model Status", expanded=False):
 
                         if status == "success" and (total in (None, 0) or completed in (None, 0)):
                             status_text.text("Model is already available locally; skipping progress update.")
-                            st.success("Model `llama3.2:3b` is ready and loaded locally!")
+                            st.success("Model `llama3.2:1b` is ready and loaded locally!")
                             break
 
                         if total is not None and total > 0:
@@ -109,7 +110,7 @@ with st.expander("🖥️ System Diagnostics & Model Status", expanded=False):
                         if status == "success":
                             if progress_bar is not None:
                                 progress_bar.progress(1.0)
-                            st.success("Model `llama3.2:3b` is ready and loaded locally!")
+                            st.success("Model `llama3.2:1b` is ready and loaded locally!")
                             break
     except requests.exceptions.RequestException as e:
         st.error(f"Could not reach Ollama backend. Error details: {e}")
@@ -176,40 +177,18 @@ if query:
 
     if not enable_internet_research:
         try:
+            llm = ChatOllama(
+                model="llama3.2:1b",
+                base_url=ollama_url,
+                temperature=0.2,
+                num_ctx=1024,
+                streaming=True,
+            )
+
             with st.chat_message("assistant"):
-                response_placeholder = st.empty()
-                stream_response = requests.post(
-                    f"{ollama_url}/api/generate",
-                    json={
-                        "model": "llama3.2:3b",
-                        "prompt": prompt,
-                        "stream": True,
-                        "options": {"num_ctx": 2048},
-                    },
-                    stream=True,
-                    timeout=180,
-                )
+                final_reply = st.write_stream(llm.stream(prompt))
 
-                if stream_response.status_code != 200:
-                    raise requests.HTTPError(f"Ollama returned status {stream_response.status_code}")
-
-                full_reply = []
-                for raw_line in stream_response.iter_lines():
-                    if not raw_line:
-                        continue
-                    try:
-                        payload = json.loads(raw_line.decode("utf-8", errors="ignore"))
-                    except (UnicodeDecodeError, json.JSONDecodeError):
-                        continue
-
-                    token = payload.get("response", "")
-                    if token:
-                        full_reply.append(token)
-                        response_placeholder.markdown("".join(full_reply))
-
-                final_reply = "".join(full_reply).strip() or "I could not generate a response from the local model."
-                response_placeholder.markdown(final_reply)
-
+            final_reply = final_reply or "I could not generate a response from the local model."
             st.session_state.messages.append({"role": "assistant", "content": final_reply})
-        except requests.exceptions.RequestException as exc:
+        except Exception as exc:
             st.error(f"Local generation failed: {exc}")

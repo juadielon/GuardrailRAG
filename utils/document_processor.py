@@ -14,7 +14,10 @@ def ingest_source(source_input: str, is_url: bool) -> str:
     and store the chunks in a local Chroma vector database.
     """
     if is_url:
-        response = requests.get(source_input, timeout=30)
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        }
+        response = requests.get(source_input, headers=headers, timeout=30)
         response.raise_for_status()
         soup = BeautifulSoup(response.text, "html.parser")
 

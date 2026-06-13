@@ -8,9 +8,9 @@ services:
       - ollama-models:/root/.ollama
     deploy:
       resources:
-        reservations:
-          cpus: "1"
-          memory: 6G
+        limits:
+          cpus: "1.0"
+          memory: 5G
     restart: unless-stopped
 
   rag-frontend-app:
@@ -28,9 +28,9 @@ services:
       - rag-ollama-backend
     deploy:
       resources:
-        reservations:
-          cpus: "1"
-          memory: 2G
+        limits:
+          cpus: "1.0"
+          memory: 1.5G
     restart: unless-stopped
 
 volumes:

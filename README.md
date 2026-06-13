@@ -13,7 +13,7 @@ This project is designed for people who want to:
 
 The main pieces are:
 
-- a local Ollama backend running the Google model gemma4:e4b
+- a local Ollama backend running the Llama model llama3.2:3b
 - a Streamlit dashboard for interacting with the RAG flow
 - a local vector database folder for embeddings and retrieval
 
@@ -47,7 +47,7 @@ http://localhost:11434
 If you want to remove the downloaded model weights later to reclaim disk space, run the following commands from your project folder:
 
 ```bash
-docker exec -it rag-ollama-backend ollama rm gemma4:e4b
+docker exec -it rag-ollama-backend ollama rm llama3.2:3b
 ```
 
 If you want to clear the local Ollama cache as well, run:

@@ -6,6 +6,11 @@ services:
       - "11434:11434"
     volumes:
       - ollama-models:/root/.ollama
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 5G
     restart: unless-stopped
 
   rag-frontend-app:
@@ -21,6 +26,11 @@ services:
       - ./:/app
     depends_on:
       - rag-ollama-backend
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1.5G
     restart: unless-stopped
 
 volumes:

@@ -1,10 +1,10 @@
 import os
+import time
 
 import requests
 from bs4 import BeautifulSoup
 from langchain_chroma import Chroma
-from langchain_community.document_loaders import TextLoader
-from langchain_community.embeddings import OllamaEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 
@@ -35,16 +35,23 @@ def ingest_source(source_input: str, is_url: bool) -> str:
     persist_dir = os.path.join("/app", "data", "vector_db")
     os.makedirs(persist_dir, exist_ok=True)
 
-    embeddings = OllamaEmbeddings(
-        base_url="http://rag-ollama-backend:11434",
-        model="gemma4:e4b",
-    )
+    embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
 
-    vector_store = Chroma.from_texts(
-        texts=chunks,
-        embedding=embeddings,
-        persist_directory=persist_dir,
-    )
-    vector_store.persist()
+    if chunks:
+        vector_store = Chroma.from_texts(
+            texts=[chunks[0]],
+            embedding=embeddings,
+            persist_directory=persist_dir,
+        )
+
+        for start in range(1, len(chunks), 10):
+            batch = chunks[start:start + 10]
+            vector_store.add_texts(batch)
+            time.sleep(0.1)
+    else:
+        vector_store = Chroma(
+            embedding_function=embeddings,
+            persist_directory=persist_dir,
+        )
 
     return f"Successfully ingested {len(chunks)} chunks into the local vector database."

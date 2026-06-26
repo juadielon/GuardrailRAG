@@ -14,6 +14,10 @@ st.set_page_config(page_title="GuardrailRAG", layout="wide")
 st.title("GuardrailRAG")
 st.caption("A privacy-first local RAG assistant with Ollama, Chroma, and optional online research support.")
 
+@st.cache_resource
+def load_embeddings():
+    return HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
@@ -150,7 +154,7 @@ if query:
             if st.button("Cancel and Stay Local", key="cancel_search"):
                 st.info("Continuing with the local-only response path.")
 
-    embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+    embeddings = load_embeddings()
 
     try:
         vector_store = Chroma(

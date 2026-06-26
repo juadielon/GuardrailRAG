@@ -22,6 +22,7 @@ services:
     container_name: rag-frontend-app
     environment:
       OLLAMA_BASE_URL: http://rag-ollama-backend:11434
+      HF_HUB_OFFLINE_MODE: 1
     ports:
       - "8501:8501"
     volumes:

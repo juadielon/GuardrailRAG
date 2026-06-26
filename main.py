@@ -171,8 +171,9 @@ if query:
 
     prompt = (
         "You are a helpful local assistant. Use the retrieved context below to answer the user's question. "
-        "If there is no relevant local context, say so clearly. When the answer involves an architecture or "
-        "systems diagram, format it using a valid Markdown Mermaid code fence.\n\n"
+        "If there is no relevant local context, say so clearly. "
+        "Only if the user explicitly asks for an architecture, systems, or flow diagram, "
+        "format that specific diagram using a valid Markdown Mermaid code fence.\n\n"
         "Context fragments:\n"
         f"{context_text}\n\n"
         "User question:\n"

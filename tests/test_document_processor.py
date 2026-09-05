@@ -4,6 +4,7 @@ from utils.document_processor import (
     validate_url,
     validate_local_path,
     ingest_source,
+    ingest_file_content,
 )
 
 
@@ -139,3 +140,29 @@ def test_ingest_source_url(tmp_path, mocker):
 def test_ingest_source_empty_input():
     with pytest.raises(ValueError, match="cannot be empty"):
         ingest_source("", is_url=False)
+
+
+def test_ingest_file_content_valid(tmp_path, mocker):
+    mock_chroma_instance = mocker.Mock()
+    mock_chroma_cls = mocker.patch("langchain_chroma.Chroma", return_value=mock_chroma_instance)
+
+    content = "This is browsed text content. " * 25
+    result = ingest_file_content(
+        content=content,
+        file_name="browsed_notes.md",
+        persist_dir=str(tmp_path / "test_chroma_browse"),
+        embeddings_instance=DummyMockEmbeddings(),
+    )
+
+    assert "Successfully ingested" in result
+    assert "browsed_notes.md" in result
+    mock_chroma_cls.assert_called_once()
+    assert mock_chroma_instance.add_texts.called
+    _, kwargs = mock_chroma_instance.add_texts.call_args
+    assert kwargs["metadatas"][0]["source"] == "browsed_notes.md"
+
+
+def test_ingest_file_content_empty():
+    with pytest.raises(ValueError, match="has no text content"):
+        ingest_file_content(content="   ", file_name="empty.txt")
+

@@ -24,7 +24,7 @@ from utils.memory_manager import (
     format_conversation_history,
     build_rag_prompt,
 )
-from utils.web_search import generate_search_query
+from utils.web_search import generate_search_query, perform_web_search, format_search_results
 
 st.set_page_config(page_title="GuardrailRAG", layout="wide")
 st.title("GuardrailRAG")
@@ -204,27 +204,43 @@ if query:
             with st.chat_message("user"):
                 st.markdown(query)
 
+            web_context_text = ""
+            search_results = []
             if enable_internet_research:
-                search_query = generate_search_query(query)
-                st.warning("Internet Research Assistance is enabled. The local answer path is paused for confirmation.")
-                st.info(f"Proposed search query: {search_query}")
+                with st.status("🔍 Conducting Internet Research...", expanded=True) as search_status:
+                    st.write("Formulating search query with local LLM...")
+                    search_query = generate_search_query(query)
+                    st.markdown(f"🔎 **Search Query Executed:** `{search_query}`")
 
-                approve_col, cancel_col = st.columns(2)
-                with approve_col:
-                    if st.button("Approve and Search Online", key="approve_search"):
-                        st.session_state.messages.append(
-                            {
-                                "role": "assistant",
-                                "content": (
-                                    "Approved for online research. The generated search query is: "
-                                    f"{search_query}. This local demo will now continue with the approved query."
-                                ),
-                            }
+                    st.write("Searching live web sources...")
+                    search_results = perform_web_search(search_query, max_results=4)
+                    web_context_text = format_search_results(search_results)
+
+                    if search_results:
+                        st.markdown(f"🌐 **Retrieved {len(search_results)} Web Sources:**")
+                        for idx, res in enumerate(search_results, start=1):
+                            title = res.get("title", "Untitled")
+                            site = res.get("site", "web")
+                            link = res.get("link", "")
+                            snippet = res.get("snippet", "")
+
+                            if link:
+                                st.markdown(f"**{idx}. [{title}]({link})** (`{site}`)")
+                            else:
+                                st.markdown(f"**{idx}. {title}** (`{site}`)")
+                            st.caption(f"**Summary:** {snippet}")
+                        search_status.update(
+                            label=f"✅ Internet Research Complete: {len(search_results)} sources retrieved",
+                            state="complete",
+                            expanded=True,
                         )
-                        st.rerun()
-                with cancel_col:
-                    if st.button("Cancel and Stay Local", key="cancel_search"):
-                        st.info("Continuing with the local-only response path.")
+                    else:
+                        st.warning(f"No web results found for query: '{search_query}'")
+                        search_status.update(
+                            label="⚠️ Internet Research: No sources found",
+                            state="error",
+                            expanded=True,
+                        )
 
             # 3. Vector DB Retrieval
             embeddings = load_embeddings()
@@ -251,7 +267,8 @@ if query:
             formatted_history = format_conversation_history(past_messages)
 
             # Grounding check for user guidance
-            is_grounded, grounding_msg = check_grounding(context_text, has_history=bool(past_messages))
+            combined_context = f"{context_text} {web_context_text}".strip()
+            is_grounded, grounding_msg = check_grounding(combined_context, has_history=bool(past_messages))
             if not is_grounded:
                 st.caption(f"ℹ️ {grounding_msg}")
 
@@ -260,22 +277,38 @@ if query:
                 context_text=context_text,
                 query=query,
                 conversation_history=formatted_history,
+                web_context=web_context_text,
             )
 
-            if not enable_internet_research:
-                try:
-                    llm = ChatOllama(
-                        model=OLLAMA_MODEL,
-                        base_url=OLLAMA_BASE_URL,
-                        temperature=LLM_TEMPERATURE,
-                        num_ctx=LLM_NUM_CTX,
-                        streaming=True,
-                    )
+            try:
+                llm = ChatOllama(
+                    model=OLLAMA_MODEL,
+                    base_url=OLLAMA_BASE_URL,
+                    temperature=LLM_TEMPERATURE,
+                    num_ctx=LLM_NUM_CTX,
+                    streaming=True,
+                )
 
-                    with st.chat_message("assistant"):
-                        final_reply = st.write_stream(llm.stream(prompt))
+                with st.chat_message("assistant"):
+                    final_reply = st.write_stream(llm.stream(prompt))
+                    if search_results:
+                        st.markdown("---")
+                        st.markdown("**🌐 Web Sources Consulted:**")
+                        for r in search_results:
+                            if r.get("link"):
+                                st.markdown(f"- [{r.get('title')}]({r.get('link')}) (`{r.get('site')}`)")
+                            else:
+                                st.markdown(f"- **{r.get('title')}** (`{r.get('site')}`)")
 
-                    final_reply = final_reply or "I could not generate a response from the local model."
-                    st.session_state.messages.append({"role": "assistant", "content": final_reply})
-                except Exception as exc:
-                    st.error(f"Local generation failed: {exc}")
+                citations_md = ""
+                if search_results:
+                    citations_list = [
+                        f"- [{r.get('title')}]({r.get('link')}) (`{r.get('site')}`)" if r.get('link') else f"- **{r.get('title')}** (`{r.get('site')}`)"
+                        for r in search_results
+                    ]
+                    citations_md = "\n\n---\n**🌐 Web Sources Consulted:**\n" + "\n".join(citations_list)
+
+                final_reply = (final_reply or "I could not generate a response from the local model.") + citations_md
+                st.session_state.messages.append({"role": "assistant", "content": final_reply})
+            except Exception as exc:
+                st.error(f"Local generation failed: {exc}")

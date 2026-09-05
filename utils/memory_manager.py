@@ -51,24 +51,30 @@ def format_conversation_history(history: List[Dict[str, str]]) -> str:
 def build_rag_prompt(
     context_text: str,
     query: str,
-    conversation_history: str
+    conversation_history: str,
+    web_context: str = ""
 ) -> str:
     """
     Construct a unified prompt containing system guidelines, prior conversation history,
-    retrieved context fragments, and the user's latest query.
+    retrieved context fragments, optional online research results, and the user's latest query.
     """
+    web_section = ""
+    if web_context and web_context.strip():
+        web_section = f"\n=== Online Research Results ===\n{web_context.strip()}\n"
+
     return (
         "You are a helpful, privacy-first local assistant. Answer the user's question accurately.\n\n"
         "GUIDELINES:\n"
-        "1. Prioritize information from the 'Context fragments' below if available.\n"
+        "1. Prioritize information from the 'Context fragments' and 'Online Research Results' below if available.\n"
         "2. If the user refers to something discussed earlier in the conversation, consult the 'Session Conversation History'.\n"
-        "3. If there is no relevant local context and you cannot answer from previous conversation, state so clearly.\n"
+        "3. If there is no relevant local context and no web search results, and you cannot answer from previous conversation, state so clearly.\n"
         "4. Only if the user explicitly asks for an architecture, systems, or flow diagram, "
         "format that specific diagram using a valid Markdown Mermaid code fence (```mermaid).\n\n"
         "=== Session Conversation History ===\n"
         f"{conversation_history}\n\n"
         "=== Context fragments ===\n"
-        f"{context_text}\n\n"
+        f"{context_text}\n"
+        f"{web_section}\n"
         "=== Current User Question ===\n"
         f"{query}"
     )

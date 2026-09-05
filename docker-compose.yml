@@ -22,19 +22,26 @@ services:
     container_name: rag-frontend-app
     environment:
       OLLAMA_BASE_URL: http://rag-ollama-backend:11434
-      HF_HUB_OFFLINE_MODE: 1
+      OLLAMA_MODEL: llama3.2:1b
+      VECTOR_DB_DIR: /app/data/vector_db
+      RUNNING_IN_DOCKER: "true"
+      HF_HUB_OFFLINE_MODE: "1"
+      LANGSMITH_TRACING: "false"
+      LANGCHAIN_TRACING_V2: "false"
     ports:
       - "8501:8501"
     volumes:
       - ./:/app
+      - chroma-data:/app/data/vector_db
     depends_on:
       - rag-ollama-backend
     deploy:
       resources:
         limits:
           cpus: '2.0'
-          memory: 1.5G
+          memory: 2G
     restart: unless-stopped
 
 volumes:
   ollama-models:
+  chroma-data:

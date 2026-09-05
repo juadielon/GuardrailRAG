@@ -81,6 +81,55 @@ def validate_local_path(file_path: str, allowed_base: Optional[str] = None) -> s
     return resolved_path
 
 
+def ingest_file_content(
+    content: str,
+    file_name: str,
+    persist_dir: Optional[str] = None,
+    embeddings_instance: Optional[Any] = None,
+) -> str:
+    """
+    Ingest text content directly (e.g. from an uploaded file browsed by the user),
+    split it into chunks with metadata, and store in the Chroma vector database.
+    """
+    clean_name = file_name.strip() if file_name else "uploaded_file"
+    if not content or not content.strip():
+        raise ValueError(f"Uploaded file '{clean_name}' has no text content.")
+
+    target_dir = persist_dir or VECTOR_DB_DIR
+    os.makedirs(target_dir, exist_ok=True)
+
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
+    )
+    chunks = splitter.split_text(content)
+
+    if not chunks:
+        raise ValueError(f"Content from '{clean_name}' was too short to produce chunks.")
+
+    from langchain_chroma import Chroma
+    if embeddings_instance is not None:
+        embeddings = embeddings_instance
+    else:
+        from langchain_huggingface import HuggingFaceEmbeddings
+        embeddings = HuggingFaceEmbeddings(model_name=EMBEDDINGS_MODEL_NAME)
+
+    vector_store = Chroma(
+        persist_directory=target_dir,
+        embedding_function=embeddings,
+    )
+
+    metadatas = [{"source": clean_name, "chunk_index": idx} for idx in range(len(chunks))]
+
+    for start in range(0, len(chunks), BATCH_SIZE):
+        batch_chunks = chunks[start : start + BATCH_SIZE]
+        batch_metadatas = metadatas[start : start + BATCH_SIZE]
+        vector_store.add_texts(texts=batch_chunks, metadatas=batch_metadatas)
+
+    return f"Successfully ingested {len(chunks)} chunks into the local vector database from '{clean_name}'."
+
+
 def ingest_source(
     source_input: str,
     is_url: bool,

@@ -45,13 +45,16 @@ def test_full_rag_pipeline_flow_with_memory():
         context_text=retrieved_context,
         query=new_query,
         conversation_history=formatted_history,
+        web_context="[1] Web Result\nSummary: Chroma is fast.",
     )
 
-    # Validate that prompt contains both conversation history and retrieved chunks
+    # Validate that prompt contains conversation history, retrieved chunks, and online research
     assert "=== Session Conversation History ===" in prompt
     assert "User: What is Chroma?" in prompt
     assert "=== Context fragments ===" in prompt
     assert "Chroma stores embeddings locally on disk" in prompt
+    assert "=== Online Research Results ===" in prompt
+    assert "Chroma is fast." in prompt
     assert "=== Current User Question ===" in prompt
     assert "How does it store embeddings?" in prompt
 

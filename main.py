@@ -17,7 +17,7 @@ from utils.config import (
     LLM_NUM_CTX,
     LLM_TEMPERATURE,
 )
-from utils.document_processor import ingest_source
+from utils.document_processor import ingest_source, ingest_file_content
 from utils.guardrails import validate_user_input, detect_prompt_injection, check_grounding
 from utils.memory_manager import (
     get_conversation_history_window,
@@ -39,24 +39,50 @@ if "messages" not in st.session_state:
 
 with st.sidebar:
     st.header("Ingest Data")
-    source_input = st.text_input("Source path or URL", placeholder="Enter a file path or web URL")
-    source_type = st.radio("Source type", ["Local File Path", "Web URL"], horizontal=True)
-    ingest_button = st.button("Ingest Data")
+    source_type = st.radio(
+        "Source type",
+        ["Browse File", "Web URL"],
+        horizontal=True,
+    )
 
-    if ingest_button:
-        if not source_input.strip():
-            st.warning("Please enter a file path or URL before ingesting.")
-        else:
-            try:
-                result = ingest_source(
-                    source_input.strip(),
-                    is_url=(source_type == "Web URL"),
-                    persist_dir=VECTOR_DB_DIR,
-                    embeddings_instance=load_embeddings(),
-                )
-                st.success(result)
-            except Exception as exc:
-                st.error(f"Ingestion failed: {exc}")
+    if source_type == "Browse File":
+        uploaded_file = st.file_uploader(
+            "Choose a file to ingest",
+            type=["txt", "md", "csv", "json", "py", "html", "log"],
+            help="Browse and select any document to index into the private vector database.",
+        )
+        if st.button("Ingest Uploaded File"):
+            if uploaded_file is None:
+                st.warning("Please browse and select a file before ingesting.")
+            else:
+                try:
+                    content_str = uploaded_file.read().decode("utf-8", errors="replace")
+                    result = ingest_file_content(
+                        content=content_str,
+                        file_name=uploaded_file.name,
+                        persist_dir=VECTOR_DB_DIR,
+                        embeddings_instance=load_embeddings(),
+                    )
+                    st.success(result)
+                except Exception as exc:
+                    st.error(f"Ingestion failed: {exc}")
+
+    else:  # Web URL
+        url_input = st.text_input("Web URL", placeholder="https://example.com/docs")
+        if st.button("Ingest Web URL"):
+            if not url_input.strip():
+                st.warning("Please enter a web URL before ingesting.")
+            else:
+                try:
+                    result = ingest_source(
+                        url_input.strip(),
+                        is_url=True,
+                        persist_dir=VECTOR_DB_DIR,
+                        embeddings_instance=load_embeddings(),
+                    )
+                    st.success(result)
+                except Exception as exc:
+                    st.error(f"Ingestion failed: {exc}")
 
     st.divider()
     st.header("Session Memory")

@@ -7,16 +7,32 @@ from langchain_chroma import Chroma
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_ollama import ChatOllama
 
+from utils.config import (
+    OLLAMA_BASE_URL,
+    OLLAMA_MODEL,
+    VECTOR_DB_DIR,
+    EMBEDDINGS_MODEL_NAME,
+    RETRIEVAL_K,
+    MAX_HISTORY_TURNS,
+    LLM_NUM_CTX,
+    LLM_TEMPERATURE,
+)
 from utils.document_processor import ingest_source
+from utils.guardrails import validate_user_input, detect_prompt_injection, check_grounding
+from utils.memory_manager import (
+    get_conversation_history_window,
+    format_conversation_history,
+    build_rag_prompt,
+)
 from utils.web_search import generate_search_query
 
 st.set_page_config(page_title="GuardrailRAG", layout="wide")
 st.title("GuardrailRAG")
-st.caption("A privacy-first local RAG assistant with Ollama, Chroma, and optional online research support.")
+st.caption("A privacy-first local RAG assistant with Ollama, Chroma, session memory, and guardrails.")
 
 @st.cache_resource
 def load_embeddings():
-    return HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+    return HuggingFaceEmbeddings(model_name=EMBEDDINGS_MODEL_NAME)
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -32,14 +48,24 @@ with st.sidebar:
             st.warning("Please enter a file path or URL before ingesting.")
         else:
             try:
-                result = ingest_source(source_input.strip(), is_url=(source_type == "Web URL"))
+                result = ingest_source(
+                    source_input.strip(),
+                    is_url=(source_type == "Web URL"),
+                    persist_dir=VECTOR_DB_DIR,
+                    embeddings_instance=load_embeddings(),
+                )
                 st.success(result)
             except Exception as exc:
                 st.error(f"Ingestion failed: {exc}")
 
-ollama_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    st.divider()
+    st.header("Session Memory")
+    st.caption(f"Remembering up to last {MAX_HISTORY_TURNS} message turns.")
+    if st.button("Clear Chat History"):
+        st.session_state.messages = []
+        st.rerun()
 
-with st.sidebar:
+    st.divider()
     st.header("Privacy Controls")
     enable_internet_research = st.checkbox(
         "Enable Internet Research Assistance",
@@ -51,23 +77,23 @@ with st.expander("🖥️ System Diagnostics & Model Status", expanded=False):
     st.subheader("Connectivity Check")
 
     try:
-        response = requests.get(ollama_url, timeout=5)
+        response = requests.get(OLLAMA_BASE_URL, timeout=5)
         if response.status_code != 200:
             st.error(f"Ollama backend responded, but with status code: {response.status_code}")
         else:
-            st.success(f"Successfully connected to Ollama backend at `{ollama_url}`")
+            st.success(f"Successfully connected to Ollama backend at `{OLLAMA_BASE_URL}`")
 
             st.subheader("Model Initialization Check")
             status_text = st.empty()
             progress_bar = None
 
-            with st.spinner("Streaming llama3.2:1b model status from Ollama..."):
+            with st.spinner(f"Streaming {OLLAMA_MODEL} model status from Ollama..."):
                 session = requests.Session()
                 pull_response = session.post(
-                    f"{ollama_url}/api/pull",
-                    json={"name": "llama3.2:1b", "stream": True},
+                    f"{OLLAMA_BASE_URL}/api/pull",
+                    json={"name": OLLAMA_MODEL, "stream": True},
                     stream=True,
-                    timeout=600,
+                    timeout=300,
                 )
 
                 if pull_response.status_code != 200:
@@ -91,7 +117,7 @@ with st.expander("🖥️ System Diagnostics & Model Status", expanded=False):
 
                         if status == "success" and (total in (None, 0) or completed in (None, 0)):
                             status_text.text("Model is already available locally; skipping progress update.")
-                            st.success("Model `llama3.2:1b` is ready and loaded locally!")
+                            st.success(f"Model `{OLLAMA_MODEL}` is ready and loaded locally!")
                             break
 
                         if total is not None and total > 0:
@@ -114,7 +140,7 @@ with st.expander("🖥️ System Diagnostics & Model Status", expanded=False):
                         if status == "success":
                             if progress_bar is not None:
                                 progress_bar.progress(1.0)
-                            st.success("Model `llama3.2:1b` is ready and loaded locally!")
+                            st.success(f"Model `{OLLAMA_MODEL}` is ready and loaded locally!")
                             break
     except requests.exceptions.RequestException as e:
         st.error(f"Could not reach Ollama backend. Error details: {e}")
@@ -128,72 +154,102 @@ for message in st.session_state.messages:
 query = st.chat_input("Ask a question about your sources...")
 
 if query:
-    st.session_state.messages.append({"role": "user", "content": query})
-    with st.chat_message("user"):
-        st.markdown(query)
-
-    if enable_internet_research:
-        search_query = generate_search_query(query)
-        st.warning("Internet Research Assistance is enabled. The local answer path is paused for confirmation.")
-        st.info(f"Proposed search query: {search_query}")
-
-        approve_col, cancel_col = st.columns(2)
-        with approve_col:
-            if st.button("Approve and Search Online", key="approve_search"):
-                st.session_state.messages.append(
-                    {
-                        "role": "assistant",
-                        "content": (
-                            "Approved for online research. The generated search query is: "
-                            f"{search_query}. This local demo will now continue with the approved query."
-                        ),
-                    }
+    # 1. Guardrail Input Validation
+    is_valid, validation_err = validate_user_input(query)
+    if not is_valid:
+        st.warning(f"Guardrail Alert: {validation_err}")
+    else:
+        # 2. Guardrail Prompt Injection Detection
+        is_injection, injection_reason = detect_prompt_injection(query)
+        if is_injection:
+            st.error(f"Security Alert: {injection_reason}")
+            st.session_state.messages.append({"role": "user", "content": query})
+            with st.chat_message("user"):
+                st.markdown(query)
+            with st.chat_message("assistant"):
+                refusal_msg = (
+                    "I cannot process this query as it triggered a prompt safety guardrail. "
+                    "Please rephrase your question."
                 )
-                st.rerun()
-        with cancel_col:
-            if st.button("Cancel and Stay Local", key="cancel_search"):
-                st.info("Continuing with the local-only response path.")
+                st.markdown(refusal_msg)
+            st.session_state.messages.append({"role": "assistant", "content": refusal_msg})
+        else:
+            st.session_state.messages.append({"role": "user", "content": query})
+            with st.chat_message("user"):
+                st.markdown(query)
 
-    embeddings = load_embeddings()
+            if enable_internet_research:
+                search_query = generate_search_query(query)
+                st.warning("Internet Research Assistance is enabled. The local answer path is paused for confirmation.")
+                st.info(f"Proposed search query: {search_query}")
 
-    try:
-        vector_store = Chroma(
-            persist_directory="/app/data/vector_db",
-            embedding_function=embeddings,
-        )
-        retrieved_docs = vector_store.similarity_search(query, k=3)
-    except Exception as exc:
-        retrieved_docs = []
-        st.warning(f"No local vector index is available yet: {exc}")
+                approve_col, cancel_col = st.columns(2)
+                with approve_col:
+                    if st.button("Approve and Search Online", key="approve_search"):
+                        st.session_state.messages.append(
+                            {
+                                "role": "assistant",
+                                "content": (
+                                    "Approved for online research. The generated search query is: "
+                                    f"{search_query}. This local demo will now continue with the approved query."
+                                ),
+                            }
+                        )
+                        st.rerun()
+                with cancel_col:
+                    if st.button("Cancel and Stay Local", key="cancel_search"):
+                        st.info("Continuing with the local-only response path.")
 
-    context_chunks = [doc.page_content for doc in retrieved_docs if getattr(doc, "page_content", "")]
-    context_text = "\n\n".join(context_chunks) if context_chunks else "No local chunks were found in the vector database."
+            # 3. Vector DB Retrieval
+            embeddings = load_embeddings()
+            try:
+                vector_store = Chroma(
+                    persist_directory=VECTOR_DB_DIR,
+                    embedding_function=embeddings,
+                )
+                retrieved_docs = vector_store.similarity_search(query, k=RETRIEVAL_K)
+            except Exception as exc:
+                retrieved_docs = []
+                st.warning(f"No local vector index is available yet: {exc}")
 
-    prompt = (
-        "You are a helpful local assistant. Use the retrieved context below to answer the user's question. "
-        "If there is no relevant local context, say so clearly. "
-        "Only if the user explicitly asks for an architecture, systems, or flow diagram, "
-        "format that specific diagram using a valid Markdown Mermaid code fence.\n\n"
-        "Context fragments:\n"
-        f"{context_text}\n\n"
-        "User question:\n"
-        f"{query}"
-    )
+            context_chunks = [doc.page_content for doc in retrieved_docs if getattr(doc, "page_content", "")]
+            context_text = "\n\n".join(context_chunks) if context_chunks else "No local chunks were found in the vector database."
 
-    if not enable_internet_research:
-        try:
-            llm = ChatOllama(
-                model="llama3.2:1b",
-                base_url=ollama_url,
-                temperature=0.2,
-                num_ctx=1024,
-                streaming=True,
+            # 4. In-Session Conversational Memory Integration
+            # Exclude the current query (which was just appended) to obtain past dialogue history
+            past_messages = get_conversation_history_window(
+                st.session_state.messages,
+                max_turns=MAX_HISTORY_TURNS,
+                exclude_last=True,
+            )
+            formatted_history = format_conversation_history(past_messages)
+
+            # Grounding check for user guidance
+            is_grounded, grounding_msg = check_grounding(context_text, has_history=bool(past_messages))
+            if not is_grounded:
+                st.caption(f"ℹ️ {grounding_msg}")
+
+            # 5. Build Unified RAG Prompt
+            prompt = build_rag_prompt(
+                context_text=context_text,
+                query=query,
+                conversation_history=formatted_history,
             )
 
-            with st.chat_message("assistant"):
-                final_reply = st.write_stream(llm.stream(prompt))
+            if not enable_internet_research:
+                try:
+                    llm = ChatOllama(
+                        model=OLLAMA_MODEL,
+                        base_url=OLLAMA_BASE_URL,
+                        temperature=LLM_TEMPERATURE,
+                        num_ctx=LLM_NUM_CTX,
+                        streaming=True,
+                    )
 
-            final_reply = final_reply or "I could not generate a response from the local model."
-            st.session_state.messages.append({"role": "assistant", "content": final_reply})
-        except Exception as exc:
-            st.error(f"Local generation failed: {exc}")
+                    with st.chat_message("assistant"):
+                        final_reply = st.write_stream(llm.stream(prompt))
+
+                    final_reply = final_reply or "I could not generate a response from the local model."
+                    st.session_state.messages.append({"role": "assistant", "content": final_reply})
+                except Exception as exc:
+                    st.error(f"Local generation failed: {exc}")

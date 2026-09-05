@@ -13,9 +13,16 @@ This project is designed for people who want to:
 
 The main pieces are:
 
-- a local Ollama backend running the Llama model llama3.2:1b
-- a Streamlit dashboard for interacting with the RAG flow
-- a local vector database folder for embeddings and retrieval
+- a local Ollama backend running the Llama model `llama3.2:1b` (configurable via `OLLAMA_MODEL`)
+- a Streamlit dashboard for interacting with the RAG flow, in-session conversational memory, and guardrails
+- a local persistent Chroma vector database for embeddings and retrieval
+
+## Key Features
+
+- **In-Session Conversational Memory**: Remembers previous questions and answers during the same session using a sliding window, enabling natural multi-turn conversations.
+- **Safety Guardrails**: Input validation, heuristic prompt injection/jailbreak detection, and response grounding indicators.
+- **Privacy-First Ingestion**: SSRF protection preventing access to private/internal networks when scraping URLs, and strict path validation for local files.
+- **Docker-Encapsulated**: Runs completely inside Docker containers; no host Python packages or tools required.
 
 ## Local privacy and RAM boundaries
 
@@ -24,23 +31,30 @@ This setup is intentionally built to stay local. No cloud model endpoint is requ
 For a machine with 16 GB total RAM, a practical safety budget is:
 
 - 4 GB reserved for the operating system, browser, and background tools
-- 6 GB for the Ollama container and model execution
+- 4-6 GB for the Ollama container and model execution
 - 2 GB for Docker overhead and filesystem caches
-- 4 GB of headroom for the frontend, local indexing, and general responsiveness
-
-That keeps the total footprint comfortably inside the 16 GB budget. If the system feels slow, reduce the amount of parallel work or close other heavy applications before starting the model.
+- 2-4 GB of headroom for the frontend, local indexing, and general responsiveness
 
 ## Quick start
 
 1. Start the stack:
+   ```bash
    docker compose up --build
+   ```
 2. Open the Streamlit interface in your browser at:
    http://localhost:8501
 3. Load your documents into the local retrieval flow and ask questions from the dashboard.
 
 The Ollama backend will be available at:
-
 http://localhost:11434
+
+## Running Unit Tests in Docker
+
+All tests are containerized and execute directly inside Docker without installing dependencies on your host:
+
+```bash
+docker compose run --rm rag-frontend-app pytest -v --cov=utils
+```
 
 ## Saving local storage later
 
